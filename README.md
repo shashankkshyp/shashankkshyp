@@ -110,4 +110,4 @@
 </tr>
 </table>
 
-<p align="center"><sub>Shashank Kashyap · recruiter-ready profile generated with <a href="https://www.gitskins.com/github-profile-readme-generator?utm_source=github_readme&amp;utm_medium=readme&amp;utm_campaign=footer&amp;utm_content=shashankkshyp">GitSkins</a></sub></p>
+<p align="center"><sub>Shashank Kashyap </a></sub></p>
