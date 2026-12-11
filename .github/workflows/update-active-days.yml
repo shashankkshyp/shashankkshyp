@@ -1,4 +1,4 @@
-name: Update active days
+name: Update contribution stats
 
 on:
   schedule:
@@ -20,20 +20,23 @@ jobs:
         with:
           node-version: 20
 
-      - name: Calculate active days
+      - name: Test contribution calculations
+        run: node --test scripts/update-active-days.test.mjs
+
+      - name: Update contribution stats
         env:
           GITHUB_OWNER: ${{ github.repository_owner }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/update-active-days.mjs
 
-      - name: Commit changed badge
+      - name: Commit changed stats
         run: |
-          git add generated/active-days.json
+          git add README.md generated/active-days.json
           if git diff --cached --quiet; then
-            echo "Active-day count is unchanged."
+            echo "Contribution stats are unchanged."
           else
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "Update active days badge"
+            git commit -m "Update contribution stats"
             git push
           fi

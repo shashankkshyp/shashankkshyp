@@ -26,7 +26,7 @@
 <td width="33%" valign="top"><h3>Public proof</h3><p>10 repositories · 2 stars</p></td>
 <td width="33%" valign="top">
   <h3>Momentum</h3>
-  <p>405 contributions · XX active days</p>
+  <p>405 contributions · 28-day longest streak</p>
 </td>
 </tr>
 </table>
