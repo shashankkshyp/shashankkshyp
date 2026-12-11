@@ -26,13 +26,7 @@
 <td width="33%" valign="top"><h3>Public proof</h3><p>10 repositories · 2 stars</p></td>
 <td width="33%" valign="top">
   <h3>Momentum</h3>
-  <p>
-    405 contributions ·
-    <img
-      src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fshashankkshyp%2Fshashankkshyp%2Fmain%2Fgenerated%2Factive-days.json"
-      alt="Active Days"
-    />
-  </p>
+  <p>405 contributions · XX active days</p>
 </td>
 </tr>
 </table>
