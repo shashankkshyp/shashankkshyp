@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const graphqlEndpoint = 'https://api.github.com/graphql';
 const outputPath = fileURLToPath(new URL('../generated/active-days.json', import.meta.url));
+const readmePath = fileURLToPath(new URL('../README.md', import.meta.url));
 
 function getDateRange(now) {
   const today = now.toISOString().slice(0, 10);
@@ -42,6 +43,49 @@ export function calculateActiveDays(contributionDays, fromDate, toDate) {
   return activeDates.size;
 }
 
+export function calculateLongestStreak(contributionDays, fromDate, toDate) {
+  if (!Array.isArray(contributionDays)) {
+    throw new Error('GitHub returned an invalid contribution-days list.');
+  }
+
+  const days = contributionDays
+    .filter((day) => {
+      if (
+        typeof day?.date !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(day.date) ||
+        new Date(`${day.date}T00:00:00Z`).toISOString().slice(0, 10) !== day.date ||
+        !Number.isInteger(day.contributionCount)
+      ) {
+        throw new Error('GitHub returned an invalid contribution day.');
+      }
+
+      return day.date >= fromDate && day.date <= toDate;
+    })
+    .sort((left, right) => left.date.localeCompare(right.date));
+
+  let longestStreak = 0;
+  let currentStreak = 0;
+  let previousDate;
+
+  for (const day of days) {
+    const dateNumber = Date.parse(`${day.date}T00:00:00Z`) / 86400000;
+    const previousDateNumber = previousDate === undefined
+      ? undefined
+      : Date.parse(`${previousDate}T00:00:00Z`) / 86400000;
+
+    if (day.contributionCount > 0) {
+      currentStreak = dateNumber === previousDateNumber + 1 ? currentStreak + 1 : 1;
+      longestStreak = Math.max(longestStreak, currentStreak);
+    } else {
+      currentStreak = 0;
+    }
+
+    previousDate = day.date;
+  }
+
+  return longestStreak;
+}
+
 async function fetchActiveDays(login, token, now) {
   const { from, to, fromDate, toDate } = getDateRange(now);
   const response = await fetch(graphqlEndpoint, {
@@ -55,6 +99,7 @@ async function fetchActiveDays(login, token, now) {
         user(login: $login) {
           contributionsCollection(from: $from, to: $to) {
             contributionCalendar {
+              totalContributions
               weeks {
                 contributionDays {
                   date
@@ -78,9 +123,13 @@ async function fetchActiveDays(login, token, now) {
     throw new Error(`GitHub GraphQL request failed: ${result.errors.map((error) => error.message).join('; ')}`);
   }
 
-  const weeks = result.data?.user?.contributionsCollection?.contributionCalendar?.weeks;
+  const calendar = result.data?.user?.contributionsCollection?.contributionCalendar;
+  const weeks = calendar?.weeks;
   if (!Array.isArray(weeks)) {
     throw new Error(`GitHub returned no contribution calendar for "${login}".`);
+  }
+  if (!Number.isInteger(calendar.totalContributions)) {
+    throw new Error('GitHub returned an invalid total contribution count.');
   }
 
   const contributionDays = weeks.flatMap((week) => {
@@ -90,7 +139,11 @@ async function fetchActiveDays(login, token, now) {
     return week.contributionDays;
   });
 
-  return calculateActiveDays(contributionDays, fromDate, toDate);
+  return {
+    activeDays: calculateActiveDays(contributionDays, fromDate, toDate),
+    longestStreak: calculateLongestStreak(contributionDays, fromDate, toDate),
+    totalContributions: calendar.totalContributions,
+  };
 }
 
 async function writeBadge(count, path) {
@@ -120,14 +173,33 @@ async function writeBadge(count, path) {
   return true;
 }
 
+async function updateReadme(totalContributions, longestStreak, path) {
+  const content = await readFile(path, 'utf8');
+  const momentumPattern = /\d+ contributions · (?:XX active days|\d+-day longest streak)/g;
+  const matches = [...content.matchAll(momentumPattern)];
+  if (matches.length !== 1) {
+    throw new Error('README must contain exactly one contribution momentum line.');
+  }
+
+  const momentum = `${totalContributions} contributions · ${longestStreak}-day longest streak`;
+  const updatedContent = content.replace(momentumPattern, momentum);
+  if (updatedContent === content) {
+    return false;
+  }
+
+  await writeFile(path, updatedContent, 'utf8');
+  return true;
+}
+
 export async function updateActiveDays({ login, token, now = new Date(), path = outputPath }) {
   if (!login || !token) {
     throw new Error('GITHUB_OWNER and GITHUB_TOKEN are required.');
   }
 
-  const count = await fetchActiveDays(login, token, now);
-  const changed = await writeBadge(count, path);
-  return { count, changed };
+  const stats = await fetchActiveDays(login, token, now);
+  const badgeChanged = await writeBadge(stats.activeDays, path);
+  const readmeChanged = await updateReadme(stats.totalContributions, stats.longestStreak, readmePath);
+  return { ...stats, changed: badgeChanged || readmeChanged };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -136,7 +208,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       login: process.env.GITHUB_OWNER,
       token: process.env.GITHUB_TOKEN,
     });
-    console.log(`Active days: ${result.count}${result.changed ? ' (updated)' : ' (unchanged)'}`);
+    console.log(
+      `${result.totalContributions} contributions · ${result.longestStreak}-day longest streak` +
+      `${result.changed ? ' (updated)' : ' (unchanged)'}`,
+    );
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
